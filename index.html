@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meme Maker • 간단 웹앱</title>
+  <meta name="description" content="이미지 업로드 후 상단/하단 텍스트를 넣고 PNG로 저장하거나 클립보드로 복사하는 밈 메이커" />
+  <meta property="og:title" content="Meme Maker" />
+  <meta property="og:description" content="이미지 업로드 → 텍스트 추가 → PNG 다운로드/복사" />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#111827" />
+  <!-- 폰트: Anton(임팩트 느낌) + Noto Sans KR(UI/한글) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #111827;
+      --muted: #9ca3af;
+      --text: #e5e7eb;
+      --accent: #60a5fa;
+      --accent-2: #34d399;
+      --border: #1f2937;
+      --danger: #ef4444;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: radial-gradient(1200px 800px at 10% 10%, #0f172a 0, var(--bg) 60%);
+      color: var(--text); font-family: 'Noto Sans KR', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      line-height: 1.5; letter-spacing: 0.1px;
+    }
+    .wrap {
+      max-width: 1100px; margin: 24px auto; padding: 0 16px;
+    }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    h1 { font-size: 1.6rem; margin: 0; letter-spacing: 0.5px; }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.0));
+      border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+      overflow: hidden;
+    }
+    .grid {
+      display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 16px;
+    }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+    .left, .right { padding: 16px; }
+    .panel-title { font-weight: 600; opacity: .9; margin: 0 0 8px; }
+
+    .dropzone {
+      border: 2px dashed #334155; border-radius: 16px; padding: 14px; text-align: center; transition: .2s ease;
+      background: rgba(148,163,184,0.05);
+    }
+    .dropzone.dragover { border-color: var(--accent); background: rgba(96,165,250,.08); }
+    .dropzone input[type="file"] { display: none; }
+    .dz-inner { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
+    .dz-btn { background: #0b1220; border: 1px dashed #52607a; padding: 8px 12px; border-radius: 12px; cursor:pointer; }
+
+    canvas { width: 100%; height: auto; display:block; background:#0f172a; border-radius: 12px; border:1px solid #223; }
+
+    .controls { display: grid; gap: 10px; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .row-2-1 { display:grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+    .field label { display:block; font-size: .86rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], select, input[type="number"], input[type="color"] {
+      width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text);
+    }
+    input[type="range"] { width:100%; }
+    .check { display:flex; align-items:center; gap:10px; }
+    .btns { display:flex; flex-wrap:wrap; gap: 8px; margin-top: 8px; }
+    button {
+      appearance: none; border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      padding: 10px 14px; border-radius: 12px; cursor: pointer; transition: .15s ease; font-weight: 600;
+    }
+    button.primary { background: var(--accent); border-color: #3b82f6; color: #0b1220; }
+    button.secondary { background: var(--accent-2); border-color: #10b981; color: #062b22; }
+    button.danger { background: #1a1112; border-color: #581517; color: #fecaca; }
+    button:hover { transform: translateY(-1px); filter: brightness(1.05); }
+
+    .hint { color: var(--muted); font-size: .86rem; }
+    footer { margin: 14px 0 28px; color: var(--muted); font-size: .9rem; text-align:center; }
+    kbd { background:#111826; border:1px solid #2a3447; border-bottom-width:2px; padding:2px 6px; border-radius:6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>🧠 Meme Maker</h1>
+      <div class="hint">이미지 업로드 → 텍스트 입력 → 다운로드/공유</div>
+    </header>
+
+    <div class="card grid">
+      <section class="left">
+        <p class="panel-title">캔버스</p>
+        <div id="drop" class="dropzone" aria-label="이미지 드롭 영역">
+          <div class="dz-inner">
+            <label class="dz-btn" for="file">이미지 선택</label>
+            <input id="file" type="file" accept="image/*" />
+            <span class="hint">또는 파일을 끌어다 놓으세요</span>
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <canvas id="canvas" width="800" height="600" aria-label="미리보기 캔버스"></canvas>
+        </div>
+      </section>
+
+      <section class="right">
+        <p class="panel-title">설정</p>
+        <div class="controls">
+          <div class="row">
+            <div class="field">
+              <label for="topText">상단 텍스트</label>
+              <input id="topText" type="text" placeholder="EX: 상단 문구" />
+            </div>
+            <div class="field">
+              <label for="bottomText">하단 텍스트</label>
+              <input id="bottomText" type="text" placeholder="EX: 하단 문구" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="fontFamily">폰트</label>
+              <select id="fontFamily">
+                <option value="Anton, Impact, Haettenschweiler, 'Arial Black', sans-serif">Anton (임팩트 느낌)</option>
+                <option value="'Noto Sans KR', system-ui, sans-serif">Noto Sans KR</option>
+                <option value="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">System UI</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fontSize">폰트 크기 <span id="fontSizeVal" class="hint"></span></label>
+              <input id="fontSize" type="range" min="18" max="140" value="56" />
+            </div>
+          </div>
+
+          <div class="row-3">
+            <div class="field">
+              <label for="fillColor">텍스트 색</label>
+              <input id="fillColor" type="color" value="#ffffff" />
+            </div>
+            <div class="field">
+              <label for="strokeColor">외곽선 색</label>
+              <input id="strokeColor" type="color" value="#000000" />
+            </div>
+            <div class="field">
+              <label for="strokeWidth">외곽선 두께 <span id="strokeWVal" class="hint"></span></label>
+              <input id="strokeWidth" type="range" min="0" max="20" value="6" />
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="topOffset">상단 텍스트 위치 (위에서 %) <span id="topOffVal" class="hint"></span></label>
+              <input id="topOffset" type="range" min="0" max="40" value="10" />
+            </div>
+            <div class="field">
+              <label for="bottomOffset">하단 텍스트 위치 (아래에서 %) <span id="botOffVal" class="hint"></span></label>
+              <input id="bottomOffset" type="range" min="0" max="40" value="10" />
+            </div>
+          </div>
+
+          <div class="check">
+            <label class="check"><input id="upper" type="checkbox" /> 대문자 변환(영문)</label>
+            <label class="check"><input id="shadow" type="checkbox" checked /> 약간의 그림자</label>
+          </div>
+
+          <div class="btns">
+            <button id="reset" class="danger" type="button">리셋</button>
+            <button id="download" class="primary" type="button">PNG 다운로드</button>
+            <button id="copy" class="secondary" type="button">클립보드로 복사</button>
+            <button id="share" type="button">공유(Web Share)</button>
+          </div>
+          <div class="hint" id="status" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      Made with ❤️ · 소스 공개 권장 (MIT 라이선스). 본 앱은 로컬에서만 이미지를 처리합니다.
+    </footer>
+  </div>
+
+  <script>
+    const els = {
+      file: document.getElementById('file'),
+      drop: document.getElementById('drop'),
+      canvas: document.getElementById('canvas'),
+      topText: document.getElementById('topText'),
+      bottomText: document.getElementById('bottomText'),
+      fontFamily: document.getElementById('fontFamily'),
+      fontSize: document.getElementById('fontSize'),
+      fillColor: document.getElementById('fillColor'),
+      strokeColor: document.getElementById('strokeColor'),
+      strokeWidth: document.getElementById('strokeWidth'),
+      topOffset: document.getElementById('topOffset'),
+      bottomOffset: document.getElementById('bottomOffset'),
+      upper: document.getElementById('upper'),
+      shadow: document.getElementById('shadow'),
+      fontSizeVal: document.getElementById('fontSizeVal'),
+      strokeWVal: document.getElementById('strokeWVal'),
+      topOffVal: document.getElementById('topOffVal'),
+      botOffVal: document.getElementById('botOffVal'),
+      reset: document.getElementById('reset'),
+      download: document.getElementById('download'),
+      copy: document.getElementById('copy'),
+      share: document.getElementById('share'),
+      status: document.getElementById('status'),
+    };
+
+    const ctx = els.canvas.getContext('2d');
+    let img = new Image();
+    let imgLoaded = false;
+
+    // 고해상도 렌더링 (DPR 고려)
+    function setCanvasSizeToImage() {
+      if (!imgLoaded) return;
+      const maxW = 1600; // 너무 큰 이미지는 축소
+      const ratio = img.naturalWidth / img.naturalHeight;
+      const targetW = Math.min(img.naturalWidth, maxW);
+      const targetH = Math.round(targetW / ratio);
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      els.canvas.style.width = '100%';
+      els.canvas.width = Math.round(targetW * dpr);
+      els.canvas.height = Math.round(targetH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // 좌표계를 CSS 픽셀 기준으로
+      draw();
+    }
+
+    function readFile(file) {
+      if (!file) return;
+      const fr = new FileReader();
+      fr.onload = () => {
+        const url = fr.result;
+        const newImg = new Image();
+        newImg.onload = () => {
+          img = newImg; imgLoaded = true; setCanvasSizeToImage();
+        };
+        newImg.src = url;
+      };
+      fr.readAsDataURL(file);
+    }
+
+    // 드래그 앤 드롭
+    ['dragenter','dragover'].forEach(type => {
+      els.drop.addEventListener(type, e => { e.preventDefault(); els.drop.classList.add('dragover'); });
+    });
+    ['dragleave','drop'].forEach(type => {
+      els.drop.addEventListener(type, e => { e.preventDefault(); els.drop.classList.remove('dragover'); });
+    });
+    els.drop.addEventListener('drop', e => {
+      const file = e.dataTransfer.files?.[0]; readFile(file);
+    });
+    els.file.addEventListener('change', e => readFile(e.target.files?.[0]));
+
+    // 텍스트 그리기 유틸
+    function wrapLines(ctx, text, maxWidth) {
+      if (!text) return [];
+      // 영문/띄어쓰기 기준 분리. 공백이 거의 없다면(한글 연속 등) 문자 단위로 분해
+      const hasSpace = /\s/.test(text);
+      const tokens = hasSpace ? text.split(/\s+/) : Array.from(text);
+      const lines = [];
+      let line = '';
+      for (let i = 0; i < tokens.length; i++) {
+        const word = tokens[i];
+        const test = line ? (hasSpace ? line + ' ' + word : line + word) : word;
+        const w = ctx.measureText(test).width;
+        if (w <= maxWidth || !line) {
+          line = test;
+        } else {
+          lines.push(line);
+          line = word;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function drawTextBlock(opts) {
+      const { text, yFromTop, yFromBottom, align = 'center' } = opts;
+      if (!text) return;
+      const W = els.canvas.width / (window.devicePixelRatio || 1);
+      const H = els.canvas.height / (window.devicePixelRatio || 1);
+
+      const fontSize = Number(els.fontSize.value);
+      const fontFamily = els.fontFamily.value;
+      ctx.font = `bold ${fontSize}px ${fontFamily}`;
+      ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+      const maxWidth = W * 0.92; // 좌우 4% 마진
+      const lines = wrapLines(ctx, formatCase(text), maxWidth);
+      const lineHeight = Math.round(fontSize * 1.14);
+
+      // y 시작점 계산 (위쪽/아래쪽 중 하나 사용)
+      let startY;
+      if (yFromTop != null) {
+        startY = (H * (yFromTop / 100)) + fontSize; // 위에서부터 퍼센트
+      } else if (yFromBottom != null) {
+        startY = H - (H * (yFromBottom / 100)) - (lines.length - 1) * lineHeight; // 아래에서부터 퍼센트
+      } else {
+        startY = H - 20; // fallback
+      }
+
+      // 스타일
+      ctx.fillStyle = els.fillColor.value;
+      ctx.lineWidth = Number(els.strokeWidth.value);
+      ctx.strokeStyle = els.strokeColor.value;
+      if (els.shadow.checked) {
+        ctx.shadowColor = 'rgba(0,0,0,0.35)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 2;
+      } else {
+        ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      }
+
+      const x = W / 2;
+      for (let i = 0; i < lines.length; i++) {
+        const y = startY + i * lineHeight;
+        if (ctx.lineWidth > 0) ctx.strokeText(lines[i], x, y);
+        ctx.fillText(lines[i], x, y);
+      }
+    }
+
+    function formatCase(t) {
+      return els.upper.checked ? t.toUpperCase() : t;
+    }
+
+    function drawPlaceholder() {
+      const W = els.canvas.width / (window.devicePixelRatio || 1);
+      const H = els.canvas.height / (window.devicePixelRatio || 1);
+      const g = ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,'#0b1220'); g.addColorStop(1,'#0f172a');
+      ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 18px \"Noto Sans KR\", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('여기에 이미지를 올리세요', W/2, H/2);
+    }
+
+    function draw() {
+      const W = els.canvas.width / (window.devicePixelRatio || 1);
+      const H = els.canvas.height / (window.devicePixelRatio || 1);
+      // 배경
+      ctx.clearRect(0,0,els.canvas.width, els.canvas.height);
+      if (!imgLoaded) { drawPlaceholder(); return; }
+      // 이미지 맞춤
+      const ratio = img.naturalWidth / img.naturalHeight;
+      const targetW = W, targetH = Math.round(targetW / ratio);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      // 텍스트
+      drawTextBlock({ text: els.topText.value, yFromTop: Number(els.topOffset.value) });
+      drawTextBlock({ text: els.bottomText.value, yFromBottom: Number(els.bottomOffset.value) });
+    }
+
+    // UI 값 표시
+    function syncLabels(){
+      els.fontSizeVal.textContent = `${els.fontSize.value}px`;
+      els.strokeWVal.textContent = `${els.strokeWidth.value}px`;
+      els.topOffVal.textContent = `${els.topOffset.value}%`;
+      els.botOffVal.textContent = `${els.bottomOffset.value}%`;
+    }
+
+    // 이벤트 바인딩
+    ['input','change'].forEach(ev => {
+      [els.topText, els.bottomText, els.fontFamily, els.fontSize, els.fillColor, els.strokeColor, els.strokeWidth, els.topOffset, els.bottomOffset, els.upper, els.shadow].forEach(el => {
+        el.addEventListener(ev, () => { syncLabels(); draw(); });
+      });
+    });
+    window.addEventListener('resize', setCanvasSizeToImage);
+
+    // 액션 버튼
+    els.reset.addEventListener('click', () => {
+      els.topText.value = '';
+      els.bottomText.value = '';
+      els.fontFamily.value = "Anton, Impact, Haettenschweiler, 'Arial Black', sans-serif";
+      els.fontSize.value = 56;
+      els.fillColor.value = '#ffffff';
+      els.strokeColor.value = '#000000';
+      els.strokeWidth.value = 6;
+      els.topOffset.value = 10;
+      els.bottomOffset.value = 10;
+      els.upper.checked = false;
+      els.shadow.checked = true;
+      syncLabels(); draw();
+    });
+
+    els.download.addEventListener('click', async () => {
+      try {
+        const blob = await canvasToBlob(els.canvas);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'meme.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        setStatus('PNG로 다운로드했어요.');
+      } catch (e) { setStatus('다운로드에 실패했습니다.', true); }
+    });
+
+    els.copy.addEventListener('click', async () => {
+      try {
+        const blob = await canvasToBlob(els.canvas);
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          setStatus('클립보드로 복사했어요. 채팅/문서에 붙여넣기 해보세요.');
+        } else {
+          setStatus('브라우저가 이미지 복사를 지원하지 않아요. 다운로드를 사용하세요.', true);
+        }
+      } catch (e) { setStatus('복사에 실패했습니다.', true); }
+    });
+
+    els.share.addEventListener('click', async () => {
+      try {
+        const blob = await canvasToBlob(els.canvas);
+        const file = new File([blob], 'meme.png', { type: 'image/png' });
+        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'My Meme', text: '만든 밈 공유!' });
+          setStatus('공유를 완료했어요.');
+        } else {
+          setStatus('이 브라우저는 Web Share API(파일)를 지원하지 않아요. 다운로드를 사용하세요.', true);
+        }
+      } catch (e) { setStatus('공유에 실패했습니다.', true); }
+    });
+
+    function canvasToBlob(canvas) {
+      return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/png'));
+    }
+
+    function setStatus(msg, isError = false) {
+      els.status.textContent = msg;
+      els.status.style.color = isError ? '#fca5a5' : 'var(--muted)';
+      if (msg) setTimeout(() => { els.status.textContent = ''; }, 3500);
+    }
+
+    // 초기 렌더
+    syncLabels(); drawPlaceholder();
+  </script>
+</body>
+</html>
